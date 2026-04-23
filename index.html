@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro Timer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',sans-serif;background:#0a0a14;color:#e0e0e0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.app{width:400px;text-align:center}
+h1{font-size:1.6rem;background:linear-gradient(135deg,#ef4444,#f97316);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:.3rem}
+.sub{color:#555;font-size:.8rem;margin-bottom:2rem}
+.modes{display:flex;gap:.3rem;justify-content:center;margin-bottom:2rem}
+.mode{background:#111;border:1px solid #222;color:#777;padding:.4rem .8rem;border-radius:8px;cursor:pointer;font-size:.8rem;transition:all .2s}
+.mode.active{border-color:#ef4444;color:#ef4444;background:#ef444415}
+.timer-ring{position:relative;width:260px;height:260px;margin:0 auto 2rem}
+.timer-ring svg{transform:rotate(-90deg)}
+.timer-ring circle{fill:none;stroke-width:8;stroke-linecap:round}
+.track{stroke:#1a1a2e}
+.progress{stroke:url(#grad);transition:stroke-dashoffset .5s ease}
+.time-display{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:3.5rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:2px}
+.session-label{position:absolute;top:65%;left:50%;transform:translate(-50%,0);font-size:.75rem;color:#777;text-transform:uppercase;letter-spacing:2px}
+.controls{display:flex;gap:.8rem;justify-content:center;margin-bottom:2rem}
+.ctrl{width:50px;height:50px;border-radius:50%;border:2px solid #222;background:#111;color:#ddd;font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s}
+.ctrl:hover{border-color:#ef4444;color:#ef4444}
+.ctrl.play{width:60px;height:60px;background:linear-gradient(135deg,#ef4444,#f97316);border:none;color:#fff;font-size:1.4rem}
+.ctrl.play:hover{opacity:.85}
+.stats{display:flex;gap:1rem;justify-content:center}
+.stat{background:#111;border:1px solid #1a1a2e;border-radius:10px;padding:.6rem 1rem;min-width:80px}
+.stat-num{font-size:1.5rem;font-weight:700;color:#ef4444}
+.stat-label{font-size:.65rem;color:#555;text-transform:uppercase;letter-spacing:1px}
+.tasks{margin-top:2rem;text-align:left}
+.tasks h3{font-size:.85rem;color:#555;text-transform:uppercase;letter-spacing:1px;margin-bottom:.5rem}
+.task-input{display:flex;gap:.3rem}
+.task-input input{flex:1;background:#111;border:1px solid #222;color:#ddd;padding:.4rem .6rem;border-radius:6px;outline:none;font-size:.85rem}
+.task-input button{background:linear-gradient(135deg,#ef4444,#f97316);border:none;color:#fff;padding:.4rem .8rem;border-radius:6px;cursor:pointer;font-size:.8rem}
+.task-list{list-style:none;margin-top:.5rem}
+.task-item{display:flex;align-items:center;gap:.5rem;padding:.3rem 0;font-size:.85rem}
+.task-item input[type=checkbox]{accent-color:#ef4444}
+.task-item.done span{text-decoration:line-through;color:#444}
+</style>
+</head>
+<body>
+<div class="app">
+<h1>🍅 Pomodoro Timer</h1>
+<p class="sub">Focus. Work. Rest. Repeat.</p>
+<div class="modes">
+<div class="mode active" onclick="setMode(25,'Focus',this)">Focus (25m)</div>
+<div class="mode" onclick="setMode(5,'Short Break',this)">Short Break (5m)</div>
+<div class="mode" onclick="setMode(15,'Long Break',this)">Long Break (15m)</div>
+<div class="mode" onclick="setMode(50,'Deep Work',this)">Deep Work (50m)</div>
+</div>
+<div class="timer-ring">
+<svg width="260" height="260">
+<defs><linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#f97316"/></linearGradient></defs>
+<circle class="track" cx="130" cy="130" r="120"/>
+<circle class="progress" id="progress" cx="130" cy="130" r="120" stroke-dasharray="754" stroke-dashoffset="0"/>
+</svg>
+<div class="time-display" id="time">25:00</div>
+<div class="session-label" id="label">FOCUS</div>
+</div>
+<div class="controls">
+<div class="ctrl" onclick="reset()" title="Reset">↺</div>
+<div class="ctrl play" id="playBtn" onclick="toggleTimer()">▶</div>
+<div class="ctrl" onclick="skip()" title="Skip">⏭</div>
+</div>
+<div class="stats">
+<div class="stat"><div class="stat-num" id="sessions">0</div><div class="stat-label">Sessions</div></div>
+<div class="stat"><div class="stat-num" id="totalMin">0</div><div class="stat-label">Minutes</div></div>
+<div class="stat"><div class="stat-num" id="streak">0</div><div class="stat-label">Streak</div></div>
+</div>
+<div class="tasks">
+<h3>Today's Tasks</h3>
+<div class="task-input"><input type="text" id="taskInput" placeholder="Add a task..." onkeydown="if(event.key==='Enter')addTask()"><button onclick="addTask()">+</button></div>
+<ul class="task-list" id="taskList"></ul>
+</div>
+</div>
+<script>
+let totalSec=25*60,remaining=totalSec,running=false,interval=null;
+let sessions=0,totalMin=0,streak=0,currentLabel="FOCUS";
+const tasks=[];
+const circumference=2*Math.PI*120;
+
+function fmt(s){const m=Math.floor(s/60),sec=s%60;return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
+function updateDisplay(){
+  document.getElementById("time").textContent=fmt(remaining);
+  const pct=(totalSec-remaining)/totalSec;
+  document.getElementById("progress").style.strokeDashoffset=circumference*(1-pct);
+  document.title=fmt(remaining)+' — Pomodoro';
+}
+function toggleTimer(){
+  if(running){running=false;clearInterval(interval);document.getElementById("playBtn").textContent="▶";}
+  else{running=true;document.getElementById("playBtn").textContent="⏸";interval=setInterval(tick,1000);}
+}
+function tick(){
+  if(remaining<=0){clearInterval(interval);running=false;document.getElementById("playBtn").textContent="▶";
+    if(currentLabel==="FOCUS"){sessions++;totalMin+=Math.round(totalSec/60);streak++;
+      document.getElementById("sessions").textContent=sessions;
+      document.getElementById("totalMin").textContent=totalMin;
+      document.getElementById("streak").textContent=streak;
+      try{new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAACJWAAABAAgAZGF0YQAAAAA=").play();}catch(e){}
+      alert("🍅 Session complete! Time for a break.");
+    } else {alert("Break over! Ready for the next session?");}
+    return;}
+  remaining--;updateDisplay();
+}
+function reset(){clearInterval(interval);running=false;remaining=totalSec;document.getElementById("playBtn").textContent="▶";updateDisplay()}
+function skip(){clearInterval(interval);running=false;remaining=0;tick()}
+function setMode(min,label,el){
+  clearInterval(interval);running=false;totalSec=min*60;remaining=totalSec;currentLabel=label;
+  document.getElementById("label").textContent=label.toUpperCase();
+  document.getElementById("playBtn").textContent="▶";
+  document.querySelectorAll(".mode").forEach(m=>m.classList.remove("active"));el.classList.add("active");
+  updateDisplay();
+}
+function addTask(){const inp=document.getElementById("taskInput"),t=inp.value.trim();if(!t)return;tasks.push({text:t,done:false});inp.value="";renderTasks()}
+function toggleTask(i){tasks[i].done=!tasks[i].done;renderTasks()}
+function renderTasks(){document.getElementById("taskList").innerHTML=tasks.map((t,i)=>'<li class="task-item'+(t.done?' done':'')+'"><input type="checkbox" '+(t.done?'checked':'')+' onchange="toggleTask('+i+')"><span>'+t.text+'</span></li>').join("")}
+updateDisplay();
+</script>
+</body>
+</html>
